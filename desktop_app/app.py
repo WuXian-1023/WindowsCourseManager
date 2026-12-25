@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QSettings, QTimer
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication
 
 from .main_window import MainWindow
@@ -44,9 +44,12 @@ def main():
     app.setOrganizationName("WindowsCourseManager")
     app.setApplicationName("CourseManager Desktop")
     app.setFont(QFont("Microsoft YaHei UI", 10))
+    app_icon = QIcon(str(Path(__file__).resolve().parent / "assets" / "app_icon.png"))
+    app.setWindowIcon(app_icon)
     if "--smoke-test" in sys.argv:
         return smoke_test(app)
     window = MainWindow()
+    window.setWindowIcon(app_icon)
     window.show()
     return app.exec()
 

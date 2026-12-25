@@ -26,14 +26,15 @@ def wait_for(qapp, condition):
         time.sleep(0.005)
 
 
-def test_request_model_auth_headers_error_detail_and_token_limit(monkeypatch):
+@pytest.mark.parametrize("code,message", [(401,"invalid key"),(403,"Invalid token"),(500,"busy")])
+def test_request_model_auth_headers_error_detail_and_token_limit(monkeypatch,code,message):
     calls = []
 
     class Response:
-        status = 401
+        status = code
 
         def read(self, _limit=-1):
-            return json.dumps({"error": {"message": "invalid key dummy-secret-key"}}).encode()
+            return json.dumps({"error": {"message": message + " dummy-secret-key"}}).encode()
 
     class Connection:
         def __init__(self, *args, **kwargs):
@@ -52,7 +53,9 @@ def test_request_model_auth_headers_error_detail_and_token_limit(monkeypatch):
     with pytest.raises(ai.AssistantError) as caught:
         ai.request_model((DEFAULT_URL + "/", "model-test", "  dummy-secret-key\n"),
                          [{"role": "user", "content": "ping"}], max_tokens=2)
-    assert "invalid key [已隐藏]" in str(caught.value)
+    assert message + " [已隐藏]" in str(caught.value)
+    hint="服务端拒绝了该 API Key（Invalid token），请确认您的 API Key 与当前填写的【接口地址】属于同一服务商平台，且令牌未过期或欠费。"
+    assert (hint in str(caught.value)) == (code != 500)
     assert "dummy-secret-key" not in str(caught.value)
     method, path, request = calls[0]
     assert method == "POST" and path.endswith("/chat/completions")
@@ -72,14 +75,22 @@ def test_records_refresh_reads_once_and_search_is_debounced(tmp_path, qapp, monk
         return original()
 
     monkeypatch.setattr(window.db, "get_records", get_records_once)
-    page.refresh()
-    assert len(calls) == 1
+    window.service.add_course(course())
+    window.navigate(2)
+    wait_for(qapp, lambda: not page.load_task.busy)
+    assert len(calls) == len(page.rows) == 1
     refreshed = []
-    monkeypatch.setattr(page, "refresh", lambda: refreshed.append(True))
+    page.model.modelReset.connect(lambda: refreshed.append(True))
+    page.search.setText("stu")
     page.search.setText("student")
     assert refreshed == []
     wait_for(qapp, lambda: len(refreshed) == 1)
-    assert len(refreshed) == 1
+    assert not page.rows and len(calls) == 1
+    page.search.clear()
+    window.service.add_course(course(student="新增"))
+    window.refresh_all()
+    wait_for(qapp, lambda: not page.load_task.busy)
+    assert len(page.rows) == len(calls) == 2
     window.close()
 
 
@@ -232,4 +243,36 @@ def test_cloud_upload_uses_compatible_json(tmp_path, qapp, monkeypatch):
     assert data["backup_version"] == 3 and len(data["records"]) == 1
     assert not ({"api_key", "client_secret", "access_token", "refresh_token"} & data.keys())
     dialog.close()
+    window.close()
+
+
+def test_records_discard_snapshot_after_write(tmp_path, qapp, monkeypatch):
+    from threading import Event
+
+    window = make_window(tmp_path, qapp)
+    page = window.pages[2]
+    ready, resume = Event(), Event()
+    query = page._query_records
+    snapshots = []
+
+    def paused_query():
+        result = query()
+        snapshots.append(len(result[0]))
+        ready.set()
+        assert resume.wait(4)
+        return result
+
+    monkeypatch.setattr(page, "_query_records", paused_query)
+    displayed = []
+    page.model.modelReset.connect(lambda: displayed.append(page.model.rowCount()))
+    window.navigate(2)
+    try:
+        wait_for(qapp, ready.is_set)
+        window.service.add_course(course())
+        window.refresh_all()
+    finally:
+        resume.set()
+    wait_for(qapp, lambda: not page.load_task.busy)
+    assert snapshots == [0, 1]
+    assert displayed == [1]
     window.close()

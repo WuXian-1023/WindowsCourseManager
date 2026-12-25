@@ -4,14 +4,14 @@ import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QDate, QSettings, QTimer, Signal, QSignalBlocker
+from PySide6.QtCore import Qt, QDate, QSettings, QTimer, Signal, QSignalBlocker, QAbstractTableModel
 from PySide6.QtGui import QAction, QColor, QDesktopServices
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea,
-    QSizePolicy, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem,
+    QSizePolicy, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QTableView,
     QVBoxLayout, QWidget, QProgressBar,
 )
 
@@ -27,6 +27,7 @@ from .icons import IconButton, render_icon
 from .calendar_page import CalendarPage
 from .core.reminders import due_reminders
 from .ai_page import AIPage
+from .tasks import Task
 from .cloud_dialog import CloudDialog
 from .theme import LIGHT, DARK, stylesheet, card_shadow
 
@@ -198,6 +199,27 @@ class DashboardPage(QWidget):
         empty_state(self.timeline,"今天暂无安排，可以记一节课或导入手机备份")
 
 
+class RecordsModel(QAbstractTableModel):
+    fields=("日期","时间","学生姓名","学科","年级","总课时","任课老师")
+    def __init__(self,parent=None):super().__init__(parent);self.rows=[];self.hours={}
+    def rowCount(self,parent=None):return 0 if parent and parent.isValid() else len(self.rows)
+    def columnCount(self,parent=None):return 0 if parent and parent.isValid() else len(self.fields)
+    def data(self,index,role=Qt.DisplayRole):
+        if not index.isValid() or role not in (Qt.DisplayRole,Qt.ToolTipRole):return None
+        row=self.rows[index.row()];key=self.fields[index.column()]
+        if key=="时间":return f"{row['开始时间']} – {row['结束时间']}"
+        if key=="总课时":
+            i=index.row()
+            if i not in self.hours:
+                self.hours[i]=str(calculate_one_record(row)["总课时"])
+            return self.hours[i]
+        return str(row[key]) if row.get(key) is not None else ""
+    def headerData(self,section,orientation,role=Qt.DisplayRole):
+        if role==Qt.DisplayRole and orientation==Qt.Horizontal:return self.fields[section]
+        return None
+    def replace(self,rows):self.beginResetModel();self.hours.clear();self.rows=rows;self.endResetModel()
+
+
 class RecordsPage(QWidget):
     def __init__(self,window):
         super().__init__();self.window=window
@@ -206,69 +228,102 @@ class RecordsPage(QWidget):
         bar=QHBoxLayout()
         self.search=QLineEdit();self.search.setPlaceholderText("搜索学生、学科、地点、年级或教师…")
         self.search_timer=QTimer(self);self.search_timer.setSingleShot(True);self.search_timer.setInterval(250)
-        self.search_timer.timeout.connect(self.refresh)
+        self.search_timer.timeout.connect(self._filter)
         self.search.textChanged.connect(lambda *_:self.search_timer.start())
         bar.addWidget(self.search,1)
         self.month=QComboBox();self.month.addItem("全部月份",None);bar.addWidget(self.month)
-        self.month.currentIndexChanged.connect(self.refresh)
+        self.month.currentIndexChanged.connect(self._filter)
         add=QPushButton("＋ 新建课程");add.setObjectName("primary");add.clicked.connect(window.new_course);bar.addWidget(add)
         root.addLayout(bar)
         self.count=QLabel();self.count.setObjectName("subtitle");root.addWidget(self.count)
         self.subject=QComboBox()
         bar.insertWidget(2,self.subject)
-        self.subject.currentIndexChanged.connect(self.refresh)
-        self.fields=["日期","时间","学生姓名","学科","年级","总课时","任课老师"]
-        self.table=QTableWidget(0,len(self.fields));self.table.setHorizontalHeaderLabels(self.fields)
+        self.subject.currentIndexChanged.connect(self._filter)
+        self.model=RecordsModel(self);self.table=QTableView();self.table.setModel(self.model)
         style_table(self.table);self.table.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.table.customContextMenuRequested.connect(self.menu);self.table.cellDoubleClicked.connect(self.edit)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        balance_columns(self.table)
+        self.table.customContextMenuRequested.connect(self.menu);self.table.doubleClicked.connect(lambda index:self.edit(index.row()))
+        header=self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Interactive)
+        for index,width in enumerate((112,132,120,100,86,82,120)):
+            self.table.setColumnWidth(index,width)
+        self.loading_label=QLabel("课程记录将在切页后加载…")
+        self.loading_label.setObjectName("subtitle")
+        root.addWidget(self.loading_label)
         root.addWidget(self.table,1)
         self.detail=QLabel()
         self.detail.setWordWrap(True)
         self.detail.setObjectName("subtitle")
         root.addWidget(self.detail)
-        self.table.itemSelectionChanged.connect(self.show_details)
+        self.table.selectionModel().currentRowChanged.connect(self.show_details)
+        self.rows=[]
+        self.load_task=Task(self)
+        self.all_rows=[]
+        self.data_dirty=True
 
     def show_details(self):
-        i=self.table.currentRow()
+        i=self.table.currentIndex().row()
         if 0<=i<len(self.rows):
             row=self.rows[i]
             self.detail.setText("    ·    ".join(f"{key}   {row.get(key) or '未填写'}" for key in ("地点","课程类型","学生人数","任课老师")))
 
     def refresh(self):
-        all_rows=self.window.db.get_records()
-        for box,key,label in ((self.month,"日期","全部月份"),(self.subject,"学科","全部学科")):
+        if not self.data_dirty or self.load_task.busy:
+            return
+        self.data_dirty=False
+        self.count.setText("正在加载课程记录…")
+        self.loading_label.setText("正在读取课程记录…")
+        self.loading_label.show()
+        self.table.setEnabled(False)
+        if hasattr(self.table,"empty"):
+            self.table.empty.hide()
+        self.load_task.start(self._query_records,self._records_loaded)
+
+    def _query_records(self):
+        rows=self.window.db.get_records()
+        months=sorted({str(row["日期"])[:7] for row in rows if row.get("日期")},reverse=True)
+        subjects=sorted({row["学科"] for row in rows if row.get("学科")})
+        return rows,months,subjects
+
+    def _records_loaded(self,result,error):
+        # 写入或恢复发生在查询期间时，丢弃旧快照。
+        if self.data_dirty:
+            if self.window.stack.currentWidget() is self:
+                self.refresh()
+            return
+        if error:
+            self.data_dirty=True
+            self.loading_label.setText(f"读取失败，重新进入页面可重试：{error}")
+            return
+        self.loading_label.hide()
+        self.all_rows,months,subjects=result
+        for box,values,label in ((self.month,months,"全部月份"),(self.subject,subjects,"全部学科")):
             with QSignalBlocker(box):
                 selected=box.currentData()
-                values={str(row[key])[:7] if key=="日期" else row[key] for row in all_rows if row.get(key)}
                 box.clear()
                 box.addItem(label,None)
-                for value in sorted(values,reverse=key=="日期"):
+                for value in values:
                     box.addItem(value,value)
                 box.setCurrentIndex(max(0,box.findData(selected)))
+        self.table.setEnabled(True)
+        self._filter()
+
+    def _filter(self):
+        self.search_timer.stop()
+        if self.data_dirty or self.load_task.busy:
+            return
         query=self.search.text().strip().casefold()
         month=self.month.currentData() or ""
         subject=self.subject.currentData()
-        self.rows=[row for row in all_rows if (not month or row["日期"].startswith(month))
+        self.rows=[row for row in self.all_rows if (not month or row["日期"].startswith(month))
                    and (not subject or row["学科"]==subject)
                    and (not query or any(query in str(row.get(key) or "").casefold()
                                          for key in ("学生姓名","学科","地点","年级","任课老师")))
                    ]
         self.table.clearSelection()
         self.detail.clear()
-        self.table.setUpdatesEnabled(False)
-        self.table.setRowCount(len(self.rows))
         self.count.setText(f"共 {len(self.rows)} 条课程记录    ·    双击编辑，右键打开操作")
-        for i,row in enumerate(self.rows):
-            display={**row,"时间":f"{row['开始时间']} – {row['结束时间']}","总课时":calculate_one_record(row)["总课时"]}
-            for j,key in enumerate(self.fields):
-                item=QTableWidgetItem(str(display[key]))
-                item.setToolTip(item.text())
-                self.table.setItem(i,j,item)
+        self.model.replace(self.rows)
         empty_state(self.table,"暂无匹配课程，可以调整筛选或新建课程")
-        self.table.setUpdatesEnabled(True)
-        self.table.viewport().update()
         if self.rows:
             self.table.selectRow(0)
 
@@ -339,7 +394,7 @@ def empty_state(table, message):
         box.addWidget(label,0,Qt.AlignCenter)
         layout=QVBoxLayout(table.viewport())
         layout.addWidget(table.empty)
-    table.empty.setVisible(table.rowCount()==0)
+    table.empty.setVisible(table.model().rowCount()==0)
 
 
 def style_table(table):
@@ -413,7 +468,7 @@ class MainWindow(QMainWindow):
             button.clicked.connect(lambda checked=False,index=i:self.navigate(index));self.nav.append(button);navbox.addWidget(button)
         navbox.addStretch(1)
         self.theme_button=theme=QPushButton("切换深浅主题");theme.setObjectName("quiet");theme.clicked.connect(self.toggle_theme);navbox.addWidget(theme)
-        self.version=version=QLabel("v1.0.1-desktop\n兼容 Android v2.1.0");version.setObjectName("subtitle");version.setAlignment(Qt.AlignCenter);navbox.addWidget(version)
+        self.version=version=QLabel("v1.0.2-desktop\n兼容 Android v2.1.0");version.setObjectName("subtitle");version.setAlignment(Qt.AlignCenter);navbox.addWidget(version)
         outer.addWidget(self.sidebar)
         self.stack=QStackedWidget();self.pages=[DashboardPage(self),CalendarPage(self),RecordsPage(self),SalaryPage(self),AIPage(self),BackupPage(self)]
         for page in self.pages:self.stack.addWidget(page)
@@ -505,9 +560,12 @@ class MainWindow(QMainWindow):
         self.update_icons()
         self.themeChanged.emit(value)
         self.toast.show_message("已切换深色主题" if value=="dark" else "已切换浅色主题")
-    def refresh_all(self):
-        self.pages[0].refresh();self.pages[2].refresh();self.pages[3].refresh()
-        if self.stack.currentIndex()==1:self.pages[1].refresh()
+    def refresh_all(self,records_changed=True):
+        if records_changed:self.pages[2].data_dirty=True
+        # 隐藏页在 navigate 时刷新，避免一次写入触发多个全表查询。
+        current=self.stack.currentIndex()
+        if current in (0,1,2,3):
+            self.pages[current].refresh()
     def notify(self,text):self.toast.show_message(text)
     def new_course(self):
         self._register_course()

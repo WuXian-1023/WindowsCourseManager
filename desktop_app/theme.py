@@ -33,16 +33,16 @@ def stylesheet(p):
     QPushButton#nav[active="true"] {{ background:{p['accent_soft']}; color:{p['accent']}; font-weight:700; border-left:3px solid {p['accent']}; }}
     QLineEdit,QComboBox,QDateEdit,QSpinBox,QDoubleSpinBox {{ background:{p['surface_alt']}; border:1px solid {p['line']}; border-radius:8px; padding:8px 10px; selection-background-color:{p['accent']}; }}
     QLineEdit:focus,QComboBox:focus,QDateEdit:focus {{ border:1.5px solid {p['accent']}; }}
-    QTableWidget {{ background:{p['surface']}; border:1px solid {p['line']}; border-radius:12px; gridline-color:transparent; selection-background-color:{p['accent_soft']}; selection-color:{p['text']}; alternate-background-color:{p['surface_alt']}; outline:0; }}
+    QTableView {{ background:{p['surface']}; border:1px solid {p['line']}; border-radius:12px; gridline-color:transparent; selection-background-color:{p['accent_soft']}; selection-color:{p['text']}; alternate-background-color:{p['surface_alt']}; outline:0; }}
     QHeaderView::section {{ background:{p['surface_alt']}; color:{p['muted']}; padding:10px 8px; border:0; border-bottom:1px solid {p['line']}; font-weight:600; }}
-    QTableWidget::item {{ padding:7px; border:0; }}
+    QTableView::item {{ padding:7px; border:0; }}
     QScrollBar:vertical {{ width:8px; background:transparent; margin:3px; }}
     QScrollBar::handle:vertical {{ background:{p['line']}; border-radius:4px; min-height:28px; }}
     QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {{ height:0; }}
     QProgressBar {{ background:{p["line"]};border:0;border-radius:4px; }}
     QProgressBar::chunk {{ background:{p["accent"]};border-radius:4px; }}
     QComboBox QAbstractItemView {{ background:{p["surface"]};selection-background-color:{p["accent_soft"]}; }}
-    QTableWidget::item:hover {{ background:{p["hover"]}; }}
+    QTableView::item:hover {{ background:{p["hover"]}; }}
     QMenu {{ background:{p['surface']}; border:1px solid {p['line']}; border-radius:9px; padding:5px; }}
     QMenu::item {{ padding:7px 26px; border-radius:5px; }}
     QMenu::item:selected {{ background:{p['accent_soft']}; color:{p['accent']}; }}

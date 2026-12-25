@@ -471,7 +471,7 @@ def request_model(config, messages, max_tokens=None):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": "Bearer " + api_key,
-                "User-Agent": "WindowsCourseManager/1.0.1",
+                "User-Agent": "WindowsCourseManager/1.0.2",
             }
         )
 
@@ -491,7 +491,9 @@ def request_model(config, messages, max_tokens=None):
             if api_key:
                 detail = str(detail).replace(api_key, "[已隐藏]")
             detail = " ".join(str(detail).split())[:1200]
-            hint = "请检查 API Key、模型权限和服务地址。" if response.status == 401 else "请检查接口与模型配置。"
+            hint = "请检查接口与模型配置。"
+            if response.status == 401 or "invalid token" in detail.casefold():
+                hint = "服务端拒绝了该 API Key（Invalid token），请确认您的 API Key 与当前填写的【接口地址】属于同一服务商平台，且令牌未过期或欠费。"
             raise AssistantError(f"模型接口请求失败，HTTP {response.status}。{hint}" + (f" 服务端信息：{detail}" if detail else ""))
 
         raw = response.read(2 * 1024 * 1024 + 1)

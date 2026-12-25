@@ -466,7 +466,7 @@ class CalendarPage(QWidget):
                     dialog.error.setText(str(err))
                     dialog.error.show()
                     continue
-                self.window.refresh_all()
+                self.window.refresh_all(records_changed=False)
                 self.window.notify("个人日程已保存")
                 return
         except (TypeError, ValueError, OSError, sqlite3.Error) as err:
@@ -550,5 +550,5 @@ class CalendarPage(QWidget):
             except (ValueError, OSError, sqlite3.Error) as err:
                 self.window.notify(str(err))
                 return
-            self.window.refresh_all()
+            self.window.refresh_all(records_changed=False)
             self.window.notify("个人日程已删除")

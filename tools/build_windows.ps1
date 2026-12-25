@@ -29,7 +29,7 @@ try {
         Assert-NativeSuccess 'Virtual environment creation'
         & $Python -m pip --isolated install --index-url https://pypi.org/simple --retries 1 --timeout 12 --no-cache-dir 'PySide6-Essentials==6.9.3' 'openpyxl==3.1.5' 'requests>=2.31,<3' 'certifi>=2023.0' 'pyinstaller>=6.11,<7'
         Assert-NativeSuccess 'Dependency installation'
-        & $Python -m PyInstaller --clean --onefile --windowed --noupx --name CourseManager --paths $Source --workpath $Work --specpath $Work --distpath $Output (Join-Path $Source 'windows_entry.py')
+        & $Python -m PyInstaller --clean --onefile --windowed --noupx --name CourseManager --icon (Join-Path $Source 'desktop_app\assets\app_icon.ico') --add-data "$(Join-Path $Source 'desktop_app\assets\app_icon.png');desktop_app\assets" --paths $Source --workpath $Work --specpath $Work --distpath $Output (Join-Path $Source 'windows_entry.py')
         Assert-NativeSuccess 'Windows executable build'
         $Executable = Join-Path $Output 'CourseManager.exe'
         if (-not $SkipSmoke) {

@@ -44,6 +44,12 @@ def test_register_auto_and_filter(tmp_path,qapp):
     w.service.add_course(dict(d.values(),学科="英语"))
     w.navigate(2)
     page=w.pages[2]
+    end=time.monotonic()+4
+    while page.load_task.busy:
+        qapp.processEvents()
+        assert time.monotonic()<end
+        time.sleep(.005)
+    assert float(page.model.index(0,5).data())==1
     page.subject.setCurrentIndex(page.subject.findData("数学"))
     assert len(page.rows)==1 and page.rows[0]["学科"]=="数学"
     assert w.service.dashboard()["hours"]==2
