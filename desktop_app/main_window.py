@@ -205,7 +205,9 @@ class RecordsPage(QWidget):
         title=QLabel("课程与记录");title.setObjectName("pageTitle");root.addWidget(title)
         bar=QHBoxLayout()
         self.search=QLineEdit();self.search.setPlaceholderText("搜索学生、学科、地点、年级或教师…")
-        self.search.textChanged.connect(self.refresh)
+        self.search_timer=QTimer(self);self.search_timer.setSingleShot(True);self.search_timer.setInterval(250)
+        self.search_timer.timeout.connect(self.refresh)
+        self.search.textChanged.connect(lambda *_:self.search_timer.start())
         bar.addWidget(self.search,1)
         self.month=QComboBox();self.month.addItem("全部月份",None);bar.addWidget(self.month)
         self.month.currentIndexChanged.connect(self.refresh)
@@ -245,11 +247,17 @@ class RecordsPage(QWidget):
                 for value in sorted(values,reverse=key=="日期"):
                     box.addItem(value,value)
                 box.setCurrentIndex(max(0,box.findData(selected)))
-        rows=self.window.service.list_courses(self.search.text().strip())
-        self.rows=[row for row in rows if row["日期"].startswith(self.month.currentData() or "")
-                   and (not self.subject.currentData() or row["学科"]==self.subject.currentData())]
+        query=self.search.text().strip().casefold()
+        month=self.month.currentData() or ""
+        subject=self.subject.currentData()
+        self.rows=[row for row in all_rows if (not month or row["日期"].startswith(month))
+                   and (not subject or row["学科"]==subject)
+                   and (not query or any(query in str(row.get(key) or "").casefold()
+                                         for key in ("学生姓名","学科","地点","年级","任课老师")))
+                   ]
         self.table.clearSelection()
         self.detail.clear()
+        self.table.setUpdatesEnabled(False)
         self.table.setRowCount(len(self.rows))
         self.count.setText(f"共 {len(self.rows)} 条课程记录    ·    双击编辑，右键打开操作")
         for i,row in enumerate(self.rows):
@@ -259,6 +267,8 @@ class RecordsPage(QWidget):
                 item.setToolTip(item.text())
                 self.table.setItem(i,j,item)
         empty_state(self.table,"暂无匹配课程，可以调整筛选或新建课程")
+        self.table.setUpdatesEnabled(True)
+        self.table.viewport().update()
         if self.rows:
             self.table.selectRow(0)
 
@@ -403,7 +413,7 @@ class MainWindow(QMainWindow):
             button.clicked.connect(lambda checked=False,index=i:self.navigate(index));self.nav.append(button);navbox.addWidget(button)
         navbox.addStretch(1)
         self.theme_button=theme=QPushButton("切换深浅主题");theme.setObjectName("quiet");theme.clicked.connect(self.toggle_theme);navbox.addWidget(theme)
-        self.version=version=QLabel("v1.0.0-desktop\n兼容 Android v2.1.0");version.setObjectName("subtitle");version.setAlignment(Qt.AlignCenter);navbox.addWidget(version)
+        self.version=version=QLabel("v1.0.1-desktop\n兼容 Android v2.1.0");version.setObjectName("subtitle");version.setAlignment(Qt.AlignCenter);navbox.addWidget(version)
         outer.addWidget(self.sidebar)
         self.stack=QStackedWidget();self.pages=[DashboardPage(self),CalendarPage(self),RecordsPage(self),SalaryPage(self),AIPage(self),BackupPage(self)]
         for page in self.pages:self.stack.addWidget(page)

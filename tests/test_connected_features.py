@@ -26,6 +26,63 @@ def wait_for(qapp, condition):
         time.sleep(0.005)
 
 
+def test_request_model_auth_headers_error_detail_and_token_limit(monkeypatch):
+    calls = []
+
+    class Response:
+        status = 401
+
+        def read(self, _limit=-1):
+            return json.dumps({"error": {"message": "invalid key dummy-secret-key"}}).encode()
+
+    class Connection:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def request(self, method, path, **kwargs):
+            calls.append((method, path, kwargs))
+
+        def getresponse(self):
+            return Response()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(ai.http.client, "HTTPSConnection", Connection)
+    with pytest.raises(ai.AssistantError) as caught:
+        ai.request_model((DEFAULT_URL + "/", "model-test", "  dummy-secret-key\n"),
+                         [{"role": "user", "content": "ping"}], max_tokens=2)
+    assert "invalid key [已隐藏]" in str(caught.value)
+    assert "dummy-secret-key" not in str(caught.value)
+    method, path, request = calls[0]
+    assert method == "POST" and path.endswith("/chat/completions")
+    assert request["headers"]["Authorization"] == "Bearer dummy-secret-key"
+    assert request["headers"]["User-Agent"].startswith("WindowsCourseManager/")
+    assert json.loads(request["body"])["max_tokens"] == 2
+
+
+def test_records_refresh_reads_once_and_search_is_debounced(tmp_path, qapp, monkeypatch):
+    window = make_window(tmp_path, qapp)
+    page = window.pages[2]
+    calls = []
+    original = window.db.get_records
+
+    def get_records_once():
+        calls.append(1)
+        return original()
+
+    monkeypatch.setattr(window.db, "get_records", get_records_once)
+    page.refresh()
+    assert len(calls) == 1
+    refreshed = []
+    monkeypatch.setattr(page, "refresh", lambda: refreshed.append(True))
+    page.search.setText("student")
+    assert refreshed == []
+    wait_for(qapp, lambda: len(refreshed) == 1)
+    assert len(refreshed) == 1
+    window.close()
+
+
 def test_ai_model_and_local_query(tmp_path, qapp, monkeypatch):
     window = make_window(tmp_path, qapp)
     window.navigate(4)

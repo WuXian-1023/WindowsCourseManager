@@ -50,6 +50,9 @@ class ModelDialog(QDialog):
         form.addRow("模型", self.model)
         form.addRow("API Key", self.key)
         form.addRow("", self.clear_key)
+        self.test_connection = QPushButton("测试连接")
+        self.test_connection.clicked.connect(self.run_connection_test)
+        form.addRow("", self.test_connection)
         self.note = subtitle("API Key 仅保存到本机，用于向所选 HTTPS 服务认证。")
         form.addRow(self.note)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
@@ -61,6 +64,21 @@ class ModelDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+
+    def run_connection_test(self):
+        from .core.ai_core import request_model
+        key = "" if self.clear_key.isChecked() else self.key.text().strip() or self.settings.config[2]
+        config = (self.url.text(), self.model.currentText().strip(), key)
+        self.test_connection.setEnabled(False)
+        self.note.setText("正在测试接口…")
+        from .tasks import Task
+        self.connection_task = Task(self)
+        def complete(value, error):
+            self.test_connection.setEnabled(True)
+            self.note.setText("连接成功，模型已返回响应。" if error is None else str(error))
+        self.connection_task.start(lambda: request_model(
+            config, [{"role": "user", "content": "请仅回复：连接成功"}], max_tokens=2
+        ), complete)
 
     def accept(self):
         old_url, _, old_key = self.settings.config

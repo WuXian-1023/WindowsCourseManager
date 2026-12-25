@@ -1,3 +1,5 @@
+import time
+
 from PySide6.QtCore import QSettings
 from desktop_app.main_window import MainWindow,CourseDialog
 
@@ -46,5 +48,10 @@ def test_register_auto_and_filter(tmp_path,qapp):
     assert len(page.rows)==1 and page.rows[0]["学科"]=="数学"
     assert w.service.dashboard()["hours"]==2
     page.search.setText("无匹配")
+    end=time.monotonic()+1
+    while page.search_timer.isActive() and time.monotonic()<end:
+        qapp.processEvents()
+        time.sleep(.01)
+    qapp.processEvents()
     assert not page.rows
     w.close()

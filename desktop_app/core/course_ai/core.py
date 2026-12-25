@@ -426,9 +426,10 @@ class ModelSettings:
         self.config = (url, model, key)
 
 
-def request_model(config, messages):
+def request_model(config, messages, max_tokens=None):
     import certifi
     base_url, model, api_key = config
+    api_key = api_key.strip()
     try:
         parsed = urlsplit(completion_url(base_url))
     except ValueError as exc:
@@ -437,13 +438,16 @@ def request_model(config, messages):
         raise AssistantError("请先配置 API Key。")
     path = parsed.path
 
-    body = json.dumps(
-        {
+    request_body = {
             "model": model,
             "messages": messages,
             "tools": TOOLS,
             "tool_choice": "auto",
-        },
+        }
+    if max_tokens is not None:
+        request_body["max_tokens"] = max_tokens
+    body = json.dumps(
+        request_body,
         ensure_ascii=False
     ).encode("utf-8")
 
@@ -467,17 +471,28 @@ def request_model(config, messages):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": "Bearer " + api_key,
+                "User-Agent": "WindowsCourseManager/1.0.1",
             }
         )
 
         response = conn.getresponse()
 
         if response.status != 200:
-
-            raise AssistantError(
-                f"模型接口请求失败，HTTP {response.status}。"
-                "请检查接口、模型及配置。"
-            )
+            raw_error = response.read(16 * 1024)
+            try:
+                payload = json.loads(raw_error.decode("utf-8", errors="replace"))
+                error = payload.get("error", payload) if isinstance(payload, dict) else payload
+                if isinstance(error, dict):
+                    detail = error.get("message") or error.get("detail") or str(error)
+                else:
+                    detail = str(error)
+            except (ValueError, TypeError):
+                detail = raw_error.decode("utf-8", errors="replace").strip()
+            if api_key:
+                detail = str(detail).replace(api_key, "[已隐藏]")
+            detail = " ".join(str(detail).split())[:1200]
+            hint = "请检查 API Key、模型权限和服务地址。" if response.status == 401 else "请检查接口与模型配置。"
+            raise AssistantError(f"模型接口请求失败，HTTP {response.status}。{hint}" + (f" 服务端信息：{detail}" if detail else ""))
 
         raw = response.read(2 * 1024 * 1024 + 1)
 
