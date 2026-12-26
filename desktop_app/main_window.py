@@ -28,6 +28,8 @@ from .calendar_page import CalendarPage
 from .core.reminders import due_reminders
 from .ai_page import AIPage
 from .tasks import Task
+from .course_dialog import CourseDialog
+from .companions import Companions
 from .week_copy import CopyWeek
 from .analysis_page import AnalysisPage
 from .cloud_dialog import CloudDialog
@@ -96,80 +98,6 @@ class Toast(QFrame):
         self.timer.start(5500 if kind!="info" else 2600)
 
 
-class CourseDialog(QDialog):
-    def __init__(self,parent,record=None,defaults=None):
-        super().__init__(parent)
-        self.setWindowTitle("编辑课程" if record else "登记课程")
-        self.setMinimumWidth(600)
-        self.record=record or defaults or {}
-        root=QVBoxLayout(self);root.setContentsMargins(24,22,24,18);root.setSpacing(12)
-        title=QLabel(self.windowTitle());title.setStyleSheet("font-size:21px;font-weight:700")
-        root.addWidget(title)
-        form=QGridLayout();form.setHorizontalSpacing(14);form.setVerticalSpacing(5)
-        self.inputs={}
-        order=("日期","地点","开始时间","结束时间","学生姓名","学生人数",
-               "学科","年级","课程类型","任课老师","正常课时","三倍课时","总课时")
-        for idx,key in enumerate(order):
-            row,col=divmod(idx,2)
-            lab=QLabel(key);lab.setObjectName("subtitle")
-            if key=="日期":
-                widget=QDateEdit();widget.setCalendarPopup(True);widget.setDisplayFormat("yyyy-MM-dd")
-                widget.setDate(QDate.fromString(self.record[key],"yyyy-MM-dd") if self.record.get(key) else QDate.currentDate())
-            elif key in ("正常课时","三倍课时","总课时"):
-                value=self.record.get(key)
-                widget=QLineEdit("" if value is None else str(value))
-                widget.setPlaceholderText("自动计算，可手动覆盖")
-            elif key=="学生人数":
-                widget=QSpinBox();widget.setRange(1,999);widget.setValue(int(self.record.get(key) or 1))
-            else:
-                widget=QLineEdit(str(self.record.get(key) or ""))
-                if key in ("开始时间","结束时间"):widget.setPlaceholderText("例如 16:30")
-                elif key=="课程类型":widget.setPlaceholderText("一对一 / 小班")
-                elif key=="年级":widget.setPlaceholderText("例如 8年级")
-                elif key=="学科":widget.setPlaceholderText("例如 数学")
-                elif key=="任课老师":widget.setPlaceholderText("教师姓名")
-            form.addWidget(lab,row*2,col)
-            form.addWidget(widget,row*2+1,col)
-            self.inputs[key]=widget
-        root.addLayout(form)
-        self.note=note=QLabel("每课时 40 分钟，留空时按日期与时间自动计算课时。")
-        note.setObjectName("subtitle");root.addWidget(note)
-        buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel)
-        buttons.button(QDialogButtonBox.Save).setText("保存课程")
-        buttons.button(QDialogButtonBox.Save).setObjectName("primary")
-        buttons.button(QDialogButtonBox.Cancel).setText("取消")
-        buttons.accepted.connect(self.accept);buttons.rejected.connect(self.reject)
-        root.addWidget(buttons)
-
-    def accept(self):
-        try:
-            self.values()
-        except ValueError as error:
-            self.note.setStyleSheet("color:#E05252")
-            self.note.setText(str(error)[:44])
-            return
-        super().accept()
-
-    def values(self):
-        result={}
-        for key,widget in self.inputs.items():
-            if isinstance(widget,QDateEdit):value=widget.date().toString("yyyy-MM-dd")
-            elif isinstance(widget,(QDoubleSpinBox,QSpinBox)):value=widget.value()
-            else:value=widget.text().strip()
-            result[key]=value
-        if not result["学生姓名"]:raise ValueError("请填写学生姓名。")
-        if not result["学科"]:raise ValueError("请填写学科。")
-        if not result["结束时间"] or not result["开始时间"]:raise ValueError("请填写上课时间。")
-        if result["年级"] not in LESSON_PRICE:
-            raise ValueError("请输入 1年级 至 12年级，例如 8年级。")
-        for key in ("正常课时","三倍课时","总课时"):
-            result[key]=number_or_none(result[key])
-            if (result[key] or 0)<0:
-                raise ValueError("课时不能为负数。")
-        calculate_one_record(result)
-        return result
-
-
 class DashboardPage(QWidget):
     def __init__(self,window):
         super().__init__();self.window=window
@@ -186,7 +114,26 @@ class DashboardPage(QWidget):
         root.addLayout(head)
         self.timeline=QTableWidget(0,3);self.timeline.setHorizontalHeaderLabels(["时间","类型","安排"])
         style_table(self.timeline);self.timeline.setColumnWidth(0,170);self.timeline.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch)
-        root.addWidget(self.timeline,1)
+        middle = QHBoxLayout()
+        middle.addWidget(self.timeline, 3)
+        self.summary = card()
+        layout = QVBoxLayout(self.summary)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.addWidget(QLabel("本月收入构成"))
+        self.amounts = []
+        for title in ("固定工资", "课时费", "学生信息费"):
+            layout.addStretch()
+            layout.addWidget(QLabel(title))
+            amount = QLabel()
+            amount.setObjectName("measure")
+            layout.addWidget(amount)
+            self.amounts.append(amount)
+        layout.addStretch()
+        more = QPushButton("查看数据分析  →")
+        more.clicked.connect(lambda: window.navigate(6))
+        layout.addWidget(more)
+        middle.addWidget(self.summary, 1)
+        root.addLayout(middle, 1)
         actions=QHBoxLayout()
         for text,callback in (("快速记课",window.new_course),("导入手机备份",window.import_backup),("导出本月工资表",window.export_salary_file)):
             b=QPushButton(text)
@@ -204,6 +151,8 @@ class DashboardPage(QWidget):
             c.value.setText(v)
             c.caption.setText(caption)
             c.caption.show()
+        for amount, value in zip(self.amounts, data["breakdown"]):
+            amount.setText(money(value))
         self.timeline.setRowCount(len(data["timeline"]))
         for i,row in enumerate(data["timeline"]):
             for col,key in enumerate(("time","kind","title")):self.timeline.setItem(i,col,QTableWidgetItem(str(row[key])))
@@ -252,12 +201,26 @@ class RecordsPage(QWidget):
         bar.addWidget(copy)
         add=QPushButton("＋ 新建课程");add.setObjectName("primary");add.clicked.connect(window.new_course);bar.addWidget(add)
         root.addLayout(bar)
-        self.count=QLabel();self.count.setObjectName("subtitle");root.addWidget(self.count)
+        actions = QHBoxLayout()
+        self.count = QLabel()
+        self.count.setObjectName("subtitle")
+        actions.addWidget(self.count, 1)
+        self.hard = QPushButton("彻底删除选中项")
+        self.hard.setObjectName("danger")
+        self.hard.setEnabled(False)
+        self.hard.clicked.connect(lambda: self.purge(False))
+        actions.addWidget(self.hard)
+        clear = QPushButton("彻底清理已删除记录")
+        clear.clicked.connect(lambda: self.purge(True))
+        actions.addWidget(clear)
+        root.addLayout(actions)
         self.subject=QComboBox()
         bar.insertWidget(2,self.subject)
         self.subject.currentIndexChanged.connect(self._filter)
         self.model=RecordsModel(self);self.table=QTableView();self.table.setModel(self.model)
         style_table(self.table);self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.table.selectionModel().selectionChanged.connect(self.selection_changed)
         self.table.customContextMenuRequested.connect(self.menu);self.table.doubleClicked.connect(lambda index:self.edit(index.row()))
         header=self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Interactive)
@@ -290,6 +253,7 @@ class RecordsPage(QWidget):
         self.count.setText("正在加载课程记录…")
         self.loading_label.setText("正在读取课程记录…")
         self.loading_label.show()
+        self.hard.setEnabled(False)
         self.table.setEnabled(False)
         if hasattr(self.table,"empty"):
             self.table.empty.hide()
@@ -338,11 +302,27 @@ class RecordsPage(QWidget):
                    ]
         self.table.clearSelection()
         self.detail.clear()
-        self.count.setText(f"共 {len(self.rows)} 条课程记录    ·    双击编辑，右键打开操作")
         self.model.replace(self.rows)
         empty_state(self.table,"暂无匹配课程，可以调整筛选或新建课程")
-        if self.rows:
-            self.table.selectRow(0)
+        self.selection_changed()
+
+    def selection_changed(self, *_):
+        n = len(self.table.selectionModel().selectedRows())
+        self.hard.setEnabled(n > 0 and self.table.isEnabled())
+        self.hard.setText(f"彻底删除选中项 ({n})")
+        self.count.setText(f"共 {len(self.rows)} 条   ·   Ctrl / Shift 多选，双击编辑")
+
+    def purge(self, deleted):
+        try:
+            if deleted:
+                rows = self.window.db.deleted_courses()
+            elif self.table.isEnabled():
+                rows = [self.rows[i.row()] for i in self.table.selectionModel().selectedRows()]
+            else:
+                return
+            self.window.confirm_purge(rows, deleted)
+        except Exception as error:
+            self.window.notify(str(error))
 
     def edit(self,row,*_):
         if row<len(self.rows):self.window.edit_course(self.rows[row])
@@ -351,9 +331,11 @@ class RecordsPage(QWidget):
         if not idx.isValid():return
         record=self.rows[idx.row()];menu=QMenu(self)
         edit=menu.addAction("编辑课程");delete=menu.addAction("软删除课程")
+        hard=menu.addAction("彻底删除选中项")
         chosen=menu.exec(self.table.viewport().mapToGlobal(pos))
         if chosen==edit:self.window.edit_course(record)
         elif chosen==delete:self.window.delete_course(record)
+        elif chosen==hard:self.purge(False)
 
 
 class SalaryPage(QWidget):
@@ -487,8 +469,11 @@ class MainWindow(QMainWindow):
             button=QPushButton(name);button.setObjectName("nav");button.setProperty("active",i==0);button.setToolTip(name)
             button.clicked.connect(lambda checked=False,index=i:self.navigate(index));self.nav.append(button);navbox.addWidget(button)
         navbox.addStretch(1)
+        self.pet = Companions(self)
+        navbox.addWidget(self.pet)
+        self.pet.hide()
         self.theme_button=theme=QPushButton("切换深浅主题");theme.setObjectName("quiet");theme.clicked.connect(self.toggle_theme);navbox.addWidget(theme)
-        self.version=version=QLabel("v1.1.0-desktop\n兼容 Android v2.1.0");version.setObjectName("subtitle");version.setAlignment(Qt.AlignCenter);navbox.addWidget(version)
+        self.version=version=QLabel("v1.2.0-desktop\n兼容 Android v2.1.0");version.setObjectName("subtitle");version.setAlignment(Qt.AlignCenter);navbox.addWidget(version)
         outer.addWidget(self.sidebar)
         self.stack=QStackedWidget();self.pages=[DashboardPage(self),CalendarPage(self),RecordsPage(self),SalaryPage(self),AIPage(self),BackupPage(self),AnalysisPage(self)]
         for page in self.pages:self.stack.addWidget(page)
@@ -555,10 +540,30 @@ class MainWindow(QMainWindow):
             button.setIconSize(QSize(22,22))
             button.setIcon(render_icon(self.ICONS[i],colors["accent" if self.stack.currentIndex()==i else "muted"]))
 
+    def arrange(self):
+        if not hasattr(self, "pages"):
+            return
+        wide = self.width() >= 1360
+        self.pages[0].summary.setVisible(wide)
+        self.pet.setFixedHeight(max(78, min(154, self.height()-630)))
+        self.pet.setVisible(not self.collapsed and self.settings.value("pets", True, type=bool))
+        if not self.collapsed:
+            self.sidebar.setFixedWidth(258 if wide else 210 if self.width()<1150 else 238)
+        header = self.pages[2].table.horizontalHeader()
+        if getattr(self, "_wide_records", None) != wide:
+            self._wide_records = wide
+            for col in (2, 3, 6):
+                header.setSectionResizeMode(col, QHeaderView.Stretch if wide else QHeaderView.Interactive)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.arrange()
+
     def toggle_sidebar(self):
         self.collapsed=not self.collapsed;self.sidebar.setFixedWidth(78 if self.collapsed else 238)
         self.brand_name.setVisible(not self.collapsed);self.brand_sub.setVisible(not self.collapsed)
         self.version.setVisible(not self.collapsed)
+        self.arrange()
         self.theme_button.setText("" if self.collapsed else "切换深浅主题")
         self.update_icons()
         for button,name in zip(self.nav,self.PAGES):
@@ -610,6 +615,32 @@ class MainWindow(QMainWindow):
             try:
                 if self.service.update_course(row["id"],dialog.values()):self.refresh_all();self.notify("课程已更新")
             except Exception as exc:self.notify(str(exc))
+    def confirm_purge(self, rows, deleted=False):
+        try:
+            if not rows:
+                self.notify("暂无已删除记录" if deleted else "请先选中课程")
+                return
+            lines = [f"{r['日期']} {r['开始时间']}  {str(r['学生姓名'] or '')[:32]} · {str(r['学科'] or '')[:16]}" for r in rows[:5]]
+            if len(rows) > 5:
+                lines.append(f"另有 {len(rows)-5} 条")
+            scope = "已软删除" if deleted else "选中"
+            prompt = f"永久删除 {len(rows)} 条{scope}课程？\n" + "\n".join(lines)
+            prompt += "\n\n将从本机数据库彻底删除，不可撤销。已有备份不受影响。"
+            dialog = QMessageBox(QMessageBox.Warning, "确认彻底删除", prompt,
+                                 QMessageBox.Yes | QMessageBox.No, self)
+            dialog.setTextFormat(Qt.PlainText)
+            dialog.button(QMessageBox.Yes).setText("永久删除")
+            dialog.button(QMessageBox.No).setText("取消")
+            dialog.setDefaultButton(QMessageBox.No)
+            if dialog.exec() != QMessageBox.Yes:
+                return
+            n = self.db.hard_delete_courses(rows)
+            self.notify(f"已彻底删除 {n} 条课程")
+            self.refresh_all()
+        except Exception as error:
+            self.notify(str(error))
+            self.refresh_all()
+
     def delete_course(self,row):
         dialog=QDialog(self);dialog.setWindowTitle("确认软删除");layout=QVBoxLayout(dialog)
         label=QLabel(f"将课程“{row.get('学科','课程')} · {row.get('学生姓名','')}”标记为已删除？\n记录仍保留在本地并包含于完整备份。")
@@ -727,6 +758,11 @@ class BackupPage(QWidget):
         root.addWidget(cloud)
         theme=card();tlay=QVBoxLayout(theme);tlay.setContentsMargins(22,18,22,18);tlay.addWidget(QLabel("外观与提醒"))
         switch=QPushButton("切换浅色 / 深色主题");switch.clicked.connect(window.toggle_theme);tlay.addWidget(switch)
+        pets = QCheckBox("灵动萌宠陪伴")
+        pets.setChecked(window.settings.value("pets", True, type=bool))
+        pets.toggled.connect(lambda on: window.settings.setValue("pets", on))
+        pets.toggled.connect(window.arrange)
+        tlay.addWidget(pets)
         tray_option=QCheckBox("关闭窗口时最小化到系统托盘，保持日程提醒运行")
         tray_option.setChecked(window.settings.value("close_to_tray",False,type=bool))
         tray_option.setEnabled(QSystemTrayIcon.isSystemTrayAvailable())

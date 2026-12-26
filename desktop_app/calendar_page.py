@@ -514,7 +514,13 @@ class CalendarPage(QWidget):
         repeated = "_original" in row
         if item.kind == "course":
             edit.clicked.connect(lambda: (dialog.accept(), self.window.edit_course(row)))
+            remove.setText("软删除")
+            remove.setObjectName("")
             remove.clicked.connect(lambda: (dialog.accept(), self.window.delete_course(row)))
+            purge = QPushButton("彻底删除")
+            purge.setObjectName("danger")
+            actions.insertWidget(2, purge)
+            purge.clicked.connect(lambda: (dialog.accept(), self.window.confirm_purge([row])))
         else:
             edit.setText("编辑这一次" if repeated else "编辑")
             edit.clicked.connect(lambda: (dialog.accept(), self.edit_event(self.day, row=row, scope="one" if repeated else None)))

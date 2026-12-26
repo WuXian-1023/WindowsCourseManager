@@ -26,6 +26,12 @@ def smoke_test(app):
             try:
                 for index in range(len(window.pages)):
                     window.navigate(index)
+                from .course_dialog import CourseDialog
+                editor = CourseDialog(window)
+                editor.show()
+                app.processEvents()
+                assert not editor.grab().isNull()
+                editor.reject()
                 dialog = CloudDialog(window)
                 assert window.stack.currentIndex() == 6
                 assert not app.windowIcon().isNull()

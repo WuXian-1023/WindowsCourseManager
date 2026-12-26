@@ -46,7 +46,8 @@ class CourseService:
                 timeline.append(dict(time="全天" if event["all_day"] else f"{start} – {end}",
                                      end=end, kind="日程", title=event["title"]))
         cutoff = now.strftime("%H:%M") if today == now.date() else ("24:00" if today<now.date() else "")
-        return {"hours":round(sum(r["总课时"] for r in salary["rows"]),2),
+        return {"breakdown": (salary["fixed_salary"], salary["lesson_salary"], salary["info_fee"]),
+                "hours":round(sum(r["总课时"] for r in salary["rows"]),2),
                 "salary":salary["total_salary"],"today_count":sum(t["end"]>cutoff for t in timeline),
                 "category_count":len({r["课程类型"] for r in rows if r["课程类型"]}),
                 "course_count":len(rows),"timeline":sorted(timeline,key=lambda t:(t["time"]!="全天",t["time"]))}

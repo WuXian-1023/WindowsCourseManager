@@ -31,8 +31,8 @@ def stylesheet(p):
     QPushButton#nav {{ border:0; background:transparent; text-align:left; padding:10px 12px; border-radius:7px; min-height:22px; }}
     QPushButton#nav:hover {{ background:{p['hover']}; }}
     QPushButton#nav[active="true"] {{ background:{p['accent_soft']}; color:{p['accent']}; font-weight:700; border-left:3px solid {p['accent']}; }}
-    QLineEdit,QComboBox,QDateEdit,QSpinBox,QDoubleSpinBox {{ background:{p['surface_alt']}; border:1px solid {p['line']}; border-radius:8px; padding:8px 10px; selection-background-color:{p['accent']}; }}
-    QLineEdit:focus,QComboBox:focus,QDateEdit:focus {{ border:1.5px solid {p['accent']}; }}
+    QLineEdit,QComboBox,QDateEdit,QTimeEdit,QSpinBox,QDoubleSpinBox {{ background:{p['surface_alt']}; border:1px solid {p['line']}; border-radius:8px; padding:8px 10px; selection-background-color:{p['accent']}; }}
+    QLineEdit:focus,QComboBox:focus,QDateEdit:focus,QTimeEdit:focus {{ border:1.5px solid {p['accent']}; }}
     QTableView {{ background:{p['surface']}; border:1px solid {p['line']}; border-radius:12px; gridline-color:transparent; selection-background-color:{p['accent_soft']}; selection-color:{p['text']}; alternate-background-color:{p['surface_alt']}; outline:0; }}
     QHeaderView::section {{ background:{p['surface_alt']}; color:{p['muted']}; padding:10px 8px; border:0; border-bottom:1px solid {p['line']}; font-weight:600; }}
     QTableView::item {{ padding:7px; border:0; }}

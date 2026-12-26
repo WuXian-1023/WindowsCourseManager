@@ -781,6 +781,33 @@ class Database:
 
             return cursor.rowcount > 0
 
+    def deleted_courses(self):
+        with self.connect() as conn:
+            return [dict(r) for r in conn.execute("""
+                SELECT *
+                FROM records WHERE deleted_at IS NOT NULL ORDER BY 日期 DESC
+            """)]
+
+    def hard_delete_courses(self, snapshot):
+        """Only delete the rows and revisions shown in the confirmation."""
+        with self.connect() as conn:
+            conn.execute("PRAGMA secure_delete=ON")
+            conn.execute("BEGIN IMMEDIATE")
+            columns = ["id", "cloud_id", "updated_at", "deleted_at", *COLUMNS]
+            match = " AND ".join(f'"{k}" IS ?' for k in columns)
+            cursor = conn.executemany("DELETE FROM records WHERE " + match,
+                                      ([r[k] for k in columns] for r in snapshot))
+            if cursor.rowcount != len(snapshot):
+                raise ValueError("记录已变化，本次删除已取消。请刷新后重试。")
+            return cursor.rowcount
+
+    def locations(self):
+        with self.connect() as conn:
+            return [r[0] for r in conn.execute("""
+                SELECT DISTINCT trim(地点) AS place FROM records
+                WHERE deleted_at IS NULL AND trim(地点) <> '' ORDER BY place
+            """)]
+
     def delete_record(self, rid):
         """
         物理删除课程。
