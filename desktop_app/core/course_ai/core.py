@@ -471,7 +471,7 @@ def request_model(config, messages, max_tokens=None):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": "Bearer " + api_key,
-                "User-Agent": "WindowsCourseManager/1.0.2",
+                "User-Agent": "WindowsCourseManager/1.1.0",
             }
         )
 

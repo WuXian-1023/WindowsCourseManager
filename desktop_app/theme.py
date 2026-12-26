@@ -1,8 +1,8 @@
 """统一桌面设计令牌和 QSS。"""
 LIGHT = {
-    "name":"light","window":"#F5F7FA","surface":"#FFFFFF","surface_alt":"#F8FAFD",
-    "text":"#172033","muted":"#64748B","line":"#E5E9F2","accent":"#2563EB",
-    "accent_hover":"#1D4ED8","accent_soft":"#EAF1FF","success":"#0F8A62",
+    "name":"light","window":"#F3F7FA","surface":"#FFFFFF","surface_alt":"#F8FAFD",
+    "text":"#172033","muted":"#64748B","line":"#D5E1EB","accent":"#15559C",
+    "accent_hover":"#146DC5","accent_soft":"#EAF1FF","success":"#0F8A62",
     "danger":"#D64545","hover":"#F0F4FA","shadow":"rgba(30, 55, 90, 20)",
 }
 DARK = {
@@ -22,13 +22,13 @@ def stylesheet(p):
     QLabel#pageTitle {{ font-size:25px; font-weight:700; }}
     QLabel#subtitle {{ color:{p['muted']}; font-size:13px; }}
     QFrame[class="card"] {{ background:{p['surface']}; border:1px solid {p['line']}; border-radius:14px; }}
-    QPushButton {{ background:{p['surface']}; border:1px solid {p['line']}; border-radius:9px; padding:8px 14px; min-height:18px; }}
+    QPushButton {{ background:{p['surface']}; border:1px solid {p['line']}; border-radius:7px; padding:8px 12px; min-height:18px; }}
     QPushButton:hover {{ background:{p['hover']}; border-color:{p['accent']}; }}
     QPushButton:pressed {{ background:{p['accent_soft']}; }}
     QPushButton#primary {{ background:{p['accent']}; border-color:{p['accent']}; color:{"#10213B" if p["name"]=="dark" else "#FFFFFF"}; font-weight:600; }}
     QPushButton#primary:hover {{ background:{p['accent_hover']}; }}
     QPushButton#quiet {{ border:0; background:transparent; }}
-    QPushButton#nav {{ border:0; background:transparent; text-align:left; padding:10px 12px; border-radius:10px; min-height:22px; }}
+    QPushButton#nav {{ border:0; background:transparent; text-align:left; padding:10px 12px; border-radius:7px; min-height:22px; }}
     QPushButton#nav:hover {{ background:{p['hover']}; }}
     QPushButton#nav[active="true"] {{ background:{p['accent_soft']}; color:{p['accent']}; font-weight:700; border-left:3px solid {p['accent']}; }}
     QLineEdit,QComboBox,QDateEdit,QSpinBox,QDoubleSpinBox {{ background:{p['surface_alt']}; border:1px solid {p['line']}; border-radius:8px; padding:8px 10px; selection-background-color:{p['accent']}; }}
@@ -43,7 +43,22 @@ def stylesheet(p):
     QProgressBar::chunk {{ background:{p["accent"]};border-radius:4px; }}
     QComboBox QAbstractItemView {{ background:{p["surface"]};selection-background-color:{p["accent_soft"]}; }}
     QTableView::item:hover {{ background:{p["hover"]}; }}
-    QMenu {{ background:{p['surface']}; border:1px solid {p['line']}; border-radius:9px; padding:5px; }}
+    QLabel#measure, QTableView, QDateTimeEdit, QAbstractSpinBox, QProgressBar, QLabel#subtitle {{
+        font-family:"Cascadia Mono","JetBrains Mono","Consolas","DejaVu Sans Mono","Microsoft YaHei UI";
+    }}
+    QLabel#measure {{ font-size:18px; font-weight:700; color:{p['accent']}; }}
+    QTableView::item:selected, QTableView::item:selected:hover {{ background:#145EA7; color:white; }}
+    QPushButton:checked {{ color:{p['accent']}; border-color:{p['accent']}; background:{p['accent_soft']}; }}
+    QPushButton#danger {{ color:{p['danger']}; border:1px solid {p['danger']}; background:{p['surface']}; }}
+    QPushButton#danger:hover {{ color:white; background:#C33843; }}
+    QPushButton#danger:pressed {{ background:#982132; color:white; }}
+    QPushButton#primary:pressed {{ background:#103B70; color:white; border-color:#0C325C; }}
+    QPushButton#nav:pressed, QPushButton#quiet:pressed, QToolButton:pressed {{ background:{p['accent_soft']}; }}
+    QPushButton#quiet:hover, QToolButton:hover {{ background:{p['hover']}; }}
+    QPushButton:disabled, QPushButton#danger:disabled, QPushButton#primary:disabled, QToolButton:disabled {{
+        background:{p['surface_alt']}; color:{p['muted']}; border:1px solid {p['line']};
+    }}
+    QMenu {{ background:{p['surface']}; border:1px solid {p['line']}; border-radius:7px; padding:5px; }}
     QMenu::item {{ padding:7px 26px; border-radius:5px; }}
     QMenu::item:selected {{ background:{p['accent_soft']}; color:{p['accent']}; }}
     QToolTip {{ background:{p['surface']}; color:{p['text']}; border:1px solid {p['line']}; padding:6px; }}

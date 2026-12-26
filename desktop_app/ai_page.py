@@ -117,6 +117,7 @@ class AIPage(QWidget):
         self.model.setMinimumContentsLength(20)
         self.configure = QPushButton("服务设置")
         self.clear = QPushButton("清空对话")
+        self.clear.setObjectName("danger")
         for item in (self.model, self.configure, self.clear):
             heading.addWidget(item)
         root.addLayout(heading)

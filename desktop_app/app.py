@@ -27,7 +27,13 @@ def smoke_test(app):
                 for index in range(len(window.pages)):
                     window.navigate(index)
                 dialog = CloudDialog(window)
-                assert window.stack.currentIndex() == 5
+                assert window.stack.currentIndex() == 6
+                assert not app.windowIcon().isNull()
+                from PySide6.QtCore import QThreadPool
+                assert QThreadPool.globalInstance().waitForDone(10000)
+                app.processEvents()
+                assert not window.pages[6].dirty and not window.pages[2].data_dirty
+                assert not window.grab().isNull()
                 assert dialog.status.text()
             except Exception:
                 app.exit(3)

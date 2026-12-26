@@ -199,6 +199,8 @@ def test_cloud_list_and_confirmed_restore(tmp_path, qapp, monkeypatch):
     dialog.list()
     wait_for(qapp, lambda: dialog.table.rowCount()==2)
     assert [dialog.table.item(i,0).data(Qt.UserRole) for i in range(2)] == ["1", "2"]
+    assert not dialog.restore.isEnabled()
+    dialog.table.selectRow(0)
     assert dialog.restore.isEnabled()
 
     def resolve(accept):

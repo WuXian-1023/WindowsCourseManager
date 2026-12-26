@@ -365,7 +365,7 @@ class Database:
 
         return result
 
-    def add_records_bulk(self, rows):
+    def add_records_bulk(self, rows, *, identity=None):
         """批量导入课程，保留原有去重逻辑并生成云同步信息。"""
 
         if not rows:
@@ -415,18 +415,25 @@ class Database:
 
         with self.connect() as connection:
 
+            date_filter = ""
+            params = ()
+            if identity:
+                days = [r["日期"] for r in rows]
+                date_filter = "AND 日期 BETWEEN ? AND ?"
+                params = (min(days), max(days))
+                connection.execute("BEGIN IMMEDIATE")
             # 仅使用未删除课程进行去重。
             # 已软删除的课程允许重新导入。
             existing_rows = connection.execute(
                 f"""
                 SELECT {columns_sql}
                 FROM records
-                WHERE deleted_at IS NULL
-                """
+                WHERE deleted_at IS NULL {date_filter}
+                """, params
             ).fetchall()
 
             existing = {
-                tuple(
+                identity(dict(row)) if identity else tuple(
                     value_key(row[index], column)
                     for index, column in enumerate(COLUMNS)
                 )
@@ -442,7 +449,7 @@ class Database:
                     for column in COLUMNS
                 ]
 
-                key = tuple(
+                key = identity(row) if identity else tuple(
                     value_key(value, column)
                     for value, column in zip(values, COLUMNS)
                 )

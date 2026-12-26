@@ -153,7 +153,7 @@ class CloudDialog(QDialog):
         layout.addWidget(self.note)
         bottom = QHBoxLayout()
         bottom.addStretch()
-        self.restore = QPushButton("下载并预览恢复")
+        self.restore = QPushButton("恢复选中备份")
         self.close_button = QPushButton("关闭")
         bottom.addWidget(self.restore)
         bottom.addWidget(self.close_button)
@@ -190,7 +190,8 @@ class CloudDialog(QDialog):
         self.authorize.setEnabled(idle and valid)
         self.upload.setEnabled(idle and connected)
         self.refresh_list.setEnabled(idle and connected)
-        self.restore.setEnabled(idle and connected and self.table.currentRow() >= 0)
+        self.table.setEnabled(idle)
+        self.restore.setEnabled(idle and connected and len(self.table.selectionModel().selectedRows()) == 1)
 
     def done(self, status):
         if not self.task.busy:
@@ -255,21 +256,22 @@ class CloudDialog(QDialog):
         if error:
             self.note.setText("读取失败。请检查网络、授权和目录设置。")
             return
+        self.table.clearSelection()
         self.table.setRowCount(len(entries))
         for i, data in enumerate(entries):
             name = QTableWidgetItem(data["name"])
             name.setToolTip(data["name"])
             name.setData(Qt.UserRole, data["fs_id"])
             try:
-                timestamp = datetime.fromtimestamp(float(data["mtime"])).strftime("%Y-%m-%d %H:%M")
+                timestamp = datetime.fromtimestamp(float(data["mtime"])).strftime("%Y-%m-%d %H:%M:%S") if data.get("mtime") else "时间未知"
                 size = f"{int(data['size']) / 1024:,.1f} KiB"
             except (KeyError, ValueError, TypeError, OverflowError, OSError):
                 timestamp = size = "—"
             for col, cell in enumerate((name, QTableWidgetItem(timestamp), QTableWidgetItem(size))):
+                cell.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
                 self.table.setItem(i, col, cell)
-        if entries:
-            self.table.selectRow(0)
-        self.note.setText(f"找到 {len(entries)} 份备份。" if entries else "当前目录没有课程管家备份。")
+
+        self.note.setText(f"找到 {len(entries)} 份备份。请点选要恢复的文件。" if entries else "当前目录没有课程管家备份。")
         self.refresh_controls()
 
     def confirm_upload(self):
@@ -298,9 +300,12 @@ class CloudDialog(QDialog):
             export_bytes(self.window.db, templates, holidays), backup_filename()), completed)
 
     def preview(self):
-        current = self.table.item(self.table.currentRow(), 0)
-        if current is None:
+        rows = self.table.selectionModel().selectedRows()
+        if len(rows) != 1 or self.task.busy:
             return
+        index = rows[0].row()
+        current = self.table.item(index, 0)
+        source = f"所选备份：{current.text()}\n修改时间：{self.table.item(index, 1).text()}\n\n"
         fs_id = current.data(Qt.UserRole)
         self.note.setText("正在下载备份…")
 
@@ -308,7 +313,7 @@ class CloudDialog(QDialog):
             if error:
                 self.note.setText("下载失败或备份格式无效。请刷新列表后重试。")
                 return
-            changed = self.window.confirm_restore(data, parent=self)
+            changed = self.window.confirm_restore(data, parent=self, source=source)
             self.note.setText("云端备份恢复完成。" if changed else "本机未应用所选备份。")
 
         self.task.start(lambda: json.loads(self.client().download_bytes(fs_id).decode("utf-8-sig")), completed)

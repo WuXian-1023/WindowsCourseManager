@@ -8,9 +8,14 @@ def make_window(tmp_path,qapp):
     w=MainWindow(db_path=tmp_path/"ui.db",settings=settings);w.show();qapp.processEvents();return w
 
 def test_main_window_pages_and_navigation(tmp_path,qapp):
-    w=make_window(tmp_path,qapp);assert w.size().width()>=1024 and len(w.pages)==6
-    for i in range(6):w.navigate(i);qapp.processEvents()
-    assert w.stack.currentIndex()==5;w.close()
+    w=make_window(tmp_path,qapp);assert w.size().width()>=1024 and len(w.pages)==7
+    for i in range(7):w.navigate(i);qapp.processEvents()
+    assert w.stack.currentIndex()==6
+    from PySide6.QtCore import QThreadPool
+    assert QThreadPool.globalInstance().waitForDone(4000)
+    qapp.processEvents()
+    assert not w.pages[6].dirty
+    w.close()
 
 def test_theme_persists_and_sidebar_collapses(tmp_path,qapp):
     w=make_window(tmp_path,qapp);w.toggle_theme();assert w.palette_tokens()["name"]=="dark"

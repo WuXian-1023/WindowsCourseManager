@@ -4,6 +4,8 @@ from PySide6.QtGui import QPainter, QPen, QColor, QPainterPath, QPixmap, QIcon
 from PySide6.QtWidgets import QToolButton
 
 PATHS = {
+ "copy":[("rect",(8,8,12,13,2)),("line",[(5,16),(4,16),(4,4),(15,4),(15,5)])],
+ "chart":[("line",[(3,3),(3,20),(21,20)]),("line",[(6,15),(11,10),(15,13),(21,5)])],
  "overview":[("line",[(4,11),(12,4),(20,11)]),("line",[(6,10),(6,20),(10,20),(10,14),(14,14),(14,20),(18,20),(18,10)])],
  "calendar":[("rect",(4,6,16,15,3)),("line",[(4,10),(20,10)]),("line",[(8,3),(8,8)]),("line",[(16,3),(16,8)]),("circle",(8,13,1,1)),("circle",(12,13,1,1)),("circle",(16,13,1,1))],
  "courses":[("line",[(5,5),(19,5)]),("line",[(5,10),(19,10)]),("line",[(5,15),(15,15)]),("circle",(4,5,1,1)),("circle",(4,10,1,1)),("circle",(4,15,1,1))],
